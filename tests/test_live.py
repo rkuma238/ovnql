@@ -1,4 +1,4 @@
-"""Ground-truth checks against the running lab (lab/lab.sh up). Skipped without it."""
+"""Ground-truth checks against the running lab (extras/lab/lab.sh up). Skipped without it."""
 import json
 import os
 import random
@@ -223,7 +223,7 @@ print(json.dumps(seen))
     return t
 
 
-LAB = os.path.join(os.path.dirname(__file__), "../lab/lab.sh")
+LAB = os.path.join(os.path.dirname(__file__), "../extras/lab/lab.sh")
 
 
 def ping(ns, dst):

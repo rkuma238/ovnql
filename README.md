@@ -422,12 +422,12 @@ pytest tests/test_demo.py tests/test_match.py tests/test_ranges.py
 
 ## Real OVN lab
 
-`lab/lab.sh up` (root, OVN 26.03+) starts NB, SB, northd and two hypervisors in network namespaces with SFC, NAT, PBR, a second router and an upstream router, in IPv4 and IPv6. IPv6 hosts are small raw-socket programs (`lab/v6host.py`), so it works on kernels without IPv6. `lab/lab.sh traffic` pings through them. `pytest tests` then compares ovnql with `ovn-trace`, Geneve headers on the wire and OpenFlow dumps.
+`extras/lab/lab.sh up` (root, OVN 26.03+) starts NB, SB, northd and two hypervisors in network namespaces with SFC, NAT, PBR, a second router and an upstream router, in IPv4 and IPv6. IPv6 hosts are small raw-socket programs (`extras/lab/v6host.py`), so it works on kernels without IPv6. `extras/lab/lab.sh traffic` pings through them. `pytest tests` then compares ovnql with `ovn-trace`, Geneve headers on the wire and OpenFlow dumps.
 
 ## NVIDIA Auto Ontology
 
 ```
-python integrations/auto_ontology/install.py /path/to/auto-ontology
+python extras/integrations/auto_ontology/install.py /path/to/auto-ontology
 ```
 
 Then in Auto Ontology's `.env`, and restart it (`docker compose up -d --build`):
