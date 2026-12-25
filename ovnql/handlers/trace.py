@@ -31,6 +31,74 @@ def _is_ovn_vip_or_nat(n, ips):
     return False
 
 
+def _iface_details(n, device_type, port_name):
+    """Build concise interface details (type, IP/CIDR, MAC, tag, peer, key, chassis) for an LSP or LRP."""
+    if not port_name:
+        return None
+    bits = [port_name]
+    if device_type == "router" or port_name in n.lrp:
+        p = n.lrp.get(port_name)
+        if not p:
+            return port_name
+        nets = ", ".join(p.get("networks") or [])
+        if nets:
+            bits.append(f"ip={nets}")
+        if p.get("mac"):
+            bits.append(f"mac={p['mac']}")
+        pk = n.port_key(port_name)
+        if pk is not None:
+            bits.append(f"key={hex(pk)}")
+        opts = p.get("options") or {}
+        if opts.get("route_table"):
+            bits.append(f"table={opts['route_table']}")
+        if opts.get("gateway_mtu"):
+            bits.append(f"mtu={opts['gateway_mtu']}")
+        if n.is_gateway(port_name):
+            gw = n.gateway(port_name)
+            bits.append(f"cr=cr-{port_name}@{gw or 'unbound'}")
+        sw = n.switch_of.get(n.attach.get(port_name))
+        if sw:
+            bits.append(f"switch={sw}")
+        elif p.get("peer"):
+            bits.append(f"peer={p['peer']}")
+        return "  ".join(bits)
+
+    p = n.lsp.get(port_name)
+    if not p:
+        return port_name
+    ptype = p.get("type") or "vm"
+    bits.append(f"type={ptype}")
+    opts = p.get("options") or {}
+    if opts.get("hostname"):
+        bits.append(f"host={opts['hostname']}")
+    macs, ips, unk = n.names.ports.get(port_name, ([], [], False))
+    if ips:
+        bits.append(f"ip={','.join(ips)}")
+    if macs:
+        bits.append(f"mac={','.join(macs)}")
+    elif unk:
+        bits.append("mac=unknown")
+    if p.get("tag"):
+        bits.append(f"vlan={p['tag']}")
+    pk = n.port_key(port_name)
+    if pk is not None:
+        bits.append(f"key={hex(pk)}")
+    if ptype == "router" and opts.get("router-port"):
+        rp = opts["router-port"]
+        bits.append(f"peer={rp}")
+        if rp in n.lrp and n.lrp[rp].get("mac"):
+            bits.append(f"peer_mac={n.lrp[rp]['mac']}")
+    elif opts.get("network_name"):
+        bits.append(f"physnet={opts['network_name']}")
+    ch = n.chassis(port_name)
+    if ch:
+        tip = n.encap.get(ch, (None, None))[1]
+        bits.append(f"chassis={ch}" + (f"({tip})" if tip else ""))
+    if p.get("up") is False:
+        bits.append("state=DOWN")
+    return "  ".join(bits)
+
+
 def _switch_subnet(n, sw_name):
     sw = n.switches.get(sw_name)
     if not sw:
@@ -413,6 +481,15 @@ def _format_trace(reports, missing_notes):
                 out.append(f" {h['step']:>2}  {h['device_type'].upper()} {h['device']}{sub}" + (f" [{h['chassis']}]" if h["chassis"] else "") + (f"  {ports}" if ports and h["device_type"] != "endpoint" else "") + f"  [{h['action']}]")
                 if h["detail"]:
                     out.append(f"        detail: {h['detail']}")
+                if h.get("in_iface") and h["device_type"] in ("endpoint", "external"):
+                    out.append(f"        iface:  {h['in_iface']}")
+                elif h.get("out_iface") and h["device_type"] in ("endpoint", "external"):
+                    out.append(f"        iface:  {h['out_iface']}")
+                else:
+                    if h.get("in_iface"):
+                        out.append(f"        in  if: {h['in_iface']}")
+                    if h.get("out_iface"):
+                        out.append(f"        out if: {h['out_iface']}")
                 if h["device_type"] != "endpoint":
                     ovs = [f"metadata={h['ovs_metadata']}"] if h["ovs_metadata"] else []
                     if h["in_key"]:
@@ -561,6 +638,9 @@ def trace(ctx, a):
                 tip = n.encap.get(h["chassis"], (None, None))[1]
                 if not hosts or hosts[-1][0] != h["chassis"]:
                     hosts.append((h["chassis"], tip))
+            if h["device_type"] in ("endpoint", "switch", "router", "external"):
+                h["in_iface"] = _iface_details(n, h["device_type"], h.get("in_port"))
+                h["out_iface"] = _iface_details(n, h["device_type"], h.get("out_port"))
             if h["device_type"] == "switch":
                 h["subnet"] = _switch_subnet(n, h["device"])
                 h["sw_arp_notes"] = _switch_arp_info(n, h["device"], h["in_port"], h["out_port"])

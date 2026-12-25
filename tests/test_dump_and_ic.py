@@ -441,6 +441,8 @@ class TestDumpAndIC(unittest.TestCase):
         self.assertIn("GENEVE TUNNEL", out)
         self.assertIn("route selection:", out)
         self.assertIn("PBR matched:", out)
+        self.assertIn("in  if: lr1-web", out)
+        self.assertIn("out if: lr1-db", out)
         self.assertIn("tcpdump capture plan", out)
 
         # Out-to-in trace & verify (external IP -> OVN port, both directions + all RC paths by default)
