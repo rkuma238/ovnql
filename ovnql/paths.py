@@ -379,20 +379,33 @@ class Walk:
         if not g:
             return True
         dp = self.n.switches[sw]["_uuid"]
-        f = self.nf.get(g["network_function_active"])
+        members = [self.nf[u] for u in (g.get("network_function") or []) if u in self.nf]
+        f = self.nf.get(g.get("network_function_active"))
+        if not f and not self.n.has_sb and members:
+            f = members[0]
         if not f:
-            bypass = g["mode"] == "vtap" or g["fallback"] == "fail-open"
-            self.hop("sfc", g["name"], None, None, "bypass" if bypass else "drop", "no active network function, " + ("fail-open" if bypass else "fail-close"))
+            bypass = g.get("mode") == "vtap" or g.get("fallback") == "fail-open"
+            mnames = ", ".join(m["name"] for m in members) if members else "none configured"
+            self.hop("sfc", g["name"], None, None, "bypass" if bypass else "drop",
+                     f"no active network function (members: {mnames}), " + ("fail-open" if bypass else "fail-close"), [acl])
             return bypass
         i, o = self.lsp_uuid.get(f["inport"]), self.lsp_uuid.get(f["outport"])
-        if g["mode"] == "vtap":
+        nf_sw_i = self.n.switch_of.get(i)
+        if g.get("mode") == "vtap":
             self.tunnel(self.n.chassis(i), dp, sw, self.n.port_key(port), self.n.port_key(i), f"mirrored copy for {f['name']}", stay=True)
-            self.hop("sfc", f["name"], i, None, "mirror copy", f"group {g['name']} (vtap) on {self.n.chassis(i)}; original continues")
+            self.hop("sfc", f["name"], i, None, "mirror copy",
+                     f"group {g['name']} (vtap, fallback={g.get('fallback') or 'fail-open'}) on {self.n.chassis(i) or 'unbound'}"
+                     + (f", switch {nf_sw_i}" if nf_sw_i else "") + "; original continues", [acl])
             self.rows[-1]["chassis"] = self.n.chassis(i)
             return True
         first, second = (i, o) if direction == "out" else (o, i)
         self.tunnel(self.n.chassis(first), dp, sw, self.n.port_key(port), self.n.port_key(first), f"to network function {f['name']}")
-        self.hop("sfc", f["name"], first, second, "redirect", f"group {g['name']} (inline)")
+        m_other = [m["name"] for m in members if m["_uuid"] != f["_uuid"]]
+        extra = f", standby={','.join(m_other)}" if m_other else ""
+        self.hop("sfc", f["name"], first, second, "redirect",
+                 f"group {g['name']} (inline, fallback={g.get('fallback') or 'fail-close'}{extra})", [acl])
+        if self.n.chassis(second):
+            self.at = self.n.chassis(second)
         self.from_port = second  # OVN re-injects the packet from the function's other port
         return True
 
@@ -578,6 +591,8 @@ class Walk:
                     self.hop("switch", sw, ep, lsp_r, verdict, text, [acl])
                     return self.rows
                 self.hop("switch", sw, ep, lsp_r, "forward", text, [acl])
+                if acl and acl.get("network_function_group") and not self.sfc(sw, acl, ep, "out"):
+                    return self.rows
                 self.tunnel(gw, n.switches[sw]["_uuid"], sw, n.port_key(ep), n.port_key(lsp_r), f"transit switch to local RC node {gw}")
             else:
                 self.at = gw
@@ -587,6 +602,8 @@ class Walk:
                     self.hop("switch", sw, ep, lsp_r, verdict, text, [acl])
                     return self.rows
                 self.hop("switch", sw, ep, lsp_r, "forward", text, [acl])
+                if acl and acl.get("network_function_group") and not self.sfc(sw, acl, ep, "out"):
+                    return self.rows
             self.from_port = ep
             self.route(lrp, n.port_key(ep))
             return self.rows

@@ -489,6 +489,15 @@ class TestDumpAndIC(unittest.TestCase):
         self.assertIn("host 10.0.1.11 and host 10.96.0.10", out)
         self.assertIn("host 10.0.1.11 and host 10.0.2.21", out)
 
+        # SFC / Network Function traversal in trace (inline redirect, in/out ifaces, tcpdump, Mermaid)
+        rc, out = _run_cli("--demo", "--no-regs", "trace", "web1", "web2", "--proto", "icmp", "--one-way")
+        self.assertEqual(rc, 0)
+        self.assertIn("SFC fw1", out)
+        self.assertIn("in  if: fw1-in", out)
+        self.assertIn("out if: fw1-out", out)
+        self.assertIn("Network Function (redirect): fw1", out)
+        self.assertIn("3. SFC: fw1", out)
+
     def test_single_dump_auto_mode_and_gz_and_snapshot_roundtrip(self):
         # Single --sb-dump auto-selects mode=sb
         rc, out = _run_cli("--sb-dump", str(self.sb_file), "--json", "show", "az")

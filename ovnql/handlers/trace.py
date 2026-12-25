@@ -400,6 +400,21 @@ def _tcpdump_plan(hops, src_port, dst_port, proto, dport, sport):
                 ],
             })
             idx += 1
+        elif h["device_type"] == "sfc" and (h.get("in_port") or h.get("out_port")):
+            bpf_nf = _pkt_bpf(h["src_ip"], h["dst_ip"], proto, dport, sport)
+            cmds = []
+            if h.get("in_port"):
+                cmds.append(f'ovs-vsctl --columns=name,ofport find Interface external_ids:iface-id="{h["in_port"]}"')
+                cmds.append(f'tcpdump -i <nf-in-iface> -nn -vv "{bpf_nf}"   # packet entering network function {h["device"]}')
+            if h.get("out_port"):
+                cmds.append(f'ovs-vsctl --columns=name,ofport find Interface external_ids:iface-id="{h["out_port"]}"')
+                cmds.append(f'tcpdump -i <nf-out-iface> -nn -vv "{bpf_nf}"   # packet re-injected from network function {h["device"]}')
+            stages.append({
+                "stage": f"{idx}. Network Function ({h['action']}): {h['device']}",
+                "host": h.get("chassis") or "<nf-host>",
+                "commands": cmds,
+            })
+            idx += 1
         elif h["device_type"] == "external":
             bpf_ext = _pkt_bpf(h["src_ip"], h["dst_ip"], proto, dport, sport)
             stages.append({
@@ -489,7 +504,7 @@ def _trace_mermaid(reports):
             if h.get("lb_info"):
                 lb = h["lb_info"]
                 lines.append(f"LB: {lb['vip']} -> {lb['chosen']}")
-            if h.get("detail") and (h["device_type"] in ("switch", "nat", "endpoint", "external") or h["action"] in ("drop", "reject")):
+            if h.get("detail") and (h["device_type"] in ("switch", "nat", "sfc", "endpoint", "external") or h["action"] in ("drop", "reject")):
                 det = h["detail"]
                 if len(det) > 72:
                     det = det[:69] + "..."
@@ -501,6 +516,8 @@ def _trace_mermaid(reports):
             host_nodes.setdefault(host, []).append(f'    {nid}["{label}"]')
             if h["action"] in ("drop", "reject"):
                 styles.append(f"  style {nid} fill:#5c1a1a,stroke:#ff6b6b,color:#fff")
+            elif h["device_type"] == "sfc":
+                styles.append(f"  style {nid} fill:#4a2b6b,stroke:#c084fc,color:#fff")
             elif h["action"] in ("arrived", "left OVN"):
                 styles.append(f"  style {nid} fill:#144a2a,stroke:#4ade80,color:#fff")
             seq.append(("node", nid, h["action"], h["step"]))
@@ -749,7 +766,7 @@ def trace(ctx, a):
                 tip = n.encap.get(h["chassis"], (None, None))[1]
                 if not hosts or hosts[-1][0] != h["chassis"]:
                     hosts.append((h["chassis"], tip))
-            if h["device_type"] in ("endpoint", "switch", "router", "external"):
+            if h["device_type"] in ("endpoint", "switch", "router", "sfc", "external"):
                 h["in_iface"] = _iface_details(n, h["device_type"], h.get("in_port"))
                 h["out_iface"] = _iface_details(n, h["device_type"], h.get("out_port"))
             if h["device_type"] == "switch":
