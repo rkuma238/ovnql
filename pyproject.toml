@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+[project]
+name = "ovnql"
+version = "0.1.0"
+description = "Read-only SQL, show commands and MCP over live OVN / OVN-IC NB and SB databases, or ovsdb-client dump files"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["duckdb>=1.3", "numpy"]
+[project.optional-dependencies]
+auto-ontology = ["pandas"]
+dev = ["pytest", "pandas", "mcp"]
+[project.scripts]
+ovnql = "ovnql.cli:main"
+[tool.setuptools]
+packages = ["ovnql", "ovnql.handlers", "ovnql.data"]
+[tool.setuptools.package-data]
+"ovnql.data" = ["*"]
