@@ -6,13 +6,24 @@ Read-only SQL, `show` commands and an MCP server over OVN Northbound and Southbo
 - **live OVN-IC** (interconnect) databases, and
 - **offline `ovsdb-client dump` text files**, for standard OVN and for OVN-IC.
 
-Everything resolves to plain IPs and ports. Requires Python 3.10+ and DuckDB; no OVS/OVN packages are needed where it runs.
+Everything resolves to plain IPs and ports. Requires Python 3.10+ only — **works with zero third-party packages** (`python3 -m ovnql` in pure-Python mode for `trace`, `verify`, `show vpc/subnet/sw/routers/ports/port/rc/routes/chassis/tunnels/az/gateways`, interactive shell + pipes, live OVSDB & dumps); install optional `duckdb` for arbitrary `sql` and all 40+ views. No OVS/OVN packages are needed where it runs.
 
 ## Installation
 
-Requirements: Python 3.10 or newer, and `pip` access to a package index (for `duckdb` and `numpy`).
+### Zero-dependency pure-Python mode (no `pip`, no `duckdb`)
 
-### With the installer script
+Copy or clone the repo onto any Linux/macOS host or OVN node with Python 3.10+ and run directly:
+
+```bash
+git clone https://github.com/rkuma238/ovnql.git
+cd ovnql
+python3 -m ovnql --demo trace web1 db1 --proto tcp --dport 5432
+python3 -m ovnql --nb nb.dump --sb sb.dump
+```
+
+*(Set `OVNQL_NO_DUCKDB=1` to force pure-Python mode even when `duckdb` is installed.)*
+
+### With the installer script (full SQL + all 40+ views)
 
 ```bash
 git clone https://github.com/rkuma238/ovnql.git

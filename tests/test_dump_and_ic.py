@@ -498,6 +498,38 @@ class TestDumpAndIC(unittest.TestCase):
         self.assertIn("Network Function (redirect): fw1", out)
         self.assertIn("3. SFC: fw1", out)
 
+    def test_pure_python_mode_without_duckdb(self):
+        import os
+        old = os.environ.get("OVNQL_NO_DUCKDB")
+        os.environ["OVNQL_NO_DUCKDB"] = "1"
+        try:
+            rc, out = _run_cli("--demo", "trace", "web1", "db1", "--proto", "tcp", "--dport", "5432", "--one-way")
+            self.assertEqual(rc, 0)
+            self.assertIn("TRACE [IPv4] (outgoing)", out)
+            self.assertIn("GENEVE TUNNEL", out)
+            self.assertIn("0x7f97312f", out)
+            self.assertIn("```mermaid", out)
+
+            rc, out = _run_cli("--demo", "verify", "web1", "db1", "--proto", "tcp", "--dport", "5432", "--one-way")
+            self.assertEqual(rc, 0)
+            self.assertIn("VERDICT [IPv4]: ALLOWED", out)
+            self.assertIn("0x7f97312f", out)
+
+            for cmd in (["show", "vpc"], ["show", "subnet"], ["show", "rc"], ["show", "ports"], ["show", "port", "web1"], ["show", "routes"]):
+                rc, out = _run_cli("--demo", *cmd)
+                self.assertEqual(rc, 0, f"pure-python failed on {cmd}: {out}")
+
+            # OVN-IC pure-Python mode
+            base = ["--nb", str(self.nb_file), "--sb", str(self.sb_file)]
+            for cmd in (["show", "az"], ["show", "sw"], ["show", "subnet"], ["show", "gateways"], ["show", "ports"]):
+                rc, out = _run_cli(*base, *cmd)
+                self.assertEqual(rc, 0, f"pure-python IC failed on {cmd}: {out}")
+        finally:
+            if old is None:
+                os.environ.pop("OVNQL_NO_DUCKDB", None)
+            else:
+                os.environ["OVNQL_NO_DUCKDB"] = old
+
     def test_single_dump_auto_mode_and_gz_and_snapshot_roundtrip(self):
         # Single --sb-dump auto-selects mode=sb
         rc, out = _run_cli("--sb-dump", str(self.sb_file), "--json", "show", "az")

@@ -7,10 +7,11 @@ version = "0.1.0"
 description = "Read-only SQL, show commands and MCP over live OVN / OVN-IC NB and SB databases, or ovsdb-client dump files"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["duckdb>=1.3", "numpy"]
+dependencies = []
 [project.optional-dependencies]
-auto-ontology = ["pandas"]
-dev = ["pytest", "pandas", "mcp"]
+sql = ["duckdb>=1.3", "numpy"]
+auto-ontology = ["duckdb>=1.3", "numpy", "pandas"]
+dev = ["duckdb>=1.3", "numpy", "pytest", "pandas", "mcp"]
 [project.scripts]
 ovnql = "ovnql.cli:main"
 [tool.setuptools]

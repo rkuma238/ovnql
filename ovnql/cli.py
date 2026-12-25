@@ -135,6 +135,9 @@ def run(words, opts, engine):
     elif missing:
         raise OvnqlError(f"`{' '.join(path)}` needs the {missing[0].upper()} database, which --mode {engine.mode} does not read. Use --mode both" + ("" if len(leaf.needs) > 1 else f" or {missing[0]}"))
     ctx = Context(engine, opts)
+    if not engine.has_duckdb:
+        from . import pyengine
+        return pyengine.run_pure(path, args, opts, engine)
     q = fn(ctx, args)
     sql, params = q.sql, q.params
     if opts.match or opts.sort or (opts.limit is not None):

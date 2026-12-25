@@ -2,11 +2,17 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import duckdb
+try:
+    import duckdb as _duckdb
+except ImportError:
+    _duckdb = None
+
+duckdb = None if os.environ.get("OVNQL_NO_DUCKDB") == "1" else _duckdb
 
 from . import dump, ic_views, ranges, views
 from .match import Names, resolve
@@ -58,6 +64,10 @@ class Engine:
         self._live = {}
         self.stats = {}
         self.warnings = []
+
+    @property
+    def has_duckdb(self):
+        return duckdb is not None and os.environ.get("OVNQL_NO_DUCKDB") != "1"
 
     @property
     def is_ic(self):
@@ -248,6 +258,8 @@ class Engine:
     # -- run ---------------------------------------------------------------
     def _check(self, sql):
         """User SQL must be one SELECT and must respect the mode."""
+        if not self.has_duckdb:
+            raise OvnqlError("SQL queries require duckdb (`pip install duckdb`)")
         try:
             st = duckdb.extract_statements(sql)
         except duckdb.Error as e:

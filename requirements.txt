@@ -1,8 +1,9 @@
-# Core runtime dependencies (also defined in pyproject.toml)
+# Zero dependencies required for pure-Python mode (`python3 -m ovnql` — trace, verify, show vpc/subnet/sw/routers/ports/port/rc/routes/chassis/tunnels/az/gateways).
+# Install the optional SQL engine below for arbitrary `sql` queries and all 40+ views:
 duckdb>=1.3
 numpy
 
-# Optional dependencies:
+# Optional extras:
 # pandas        # for auto-ontology integration
 # mcp           # for MCP server mode
 # pytest        # for running the full test suite
