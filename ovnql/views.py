@@ -447,7 +447,7 @@ FROM ovn_views.acls a JOIN ovn_views.sfc_groups g ON g.sfc_group = a.sfc_group L
 view("drift", """
 SELECT 'warning' AS level, 'unbound port' AS problem, port AS object, 'switch ' || switch || ': no chassis has claimed it' AS detail FROM ovn_views.port_meta WHERE type = 'vm' AND enabled AND seen_in <> 'sb-only' AND NOT coalesce(up, false)
 UNION ALL SELECT 'error', 'port missing in SB', port, 'in NB on switch ' || coalesce(switch, '?') || ' but has no Port_Binding' FROM ovn_views.port_meta WHERE seen_in = 'nb-only' AND EXISTS (SELECT 1 FROM ovn_sb.SB_Global)
-UNION ALL SELECT 'error', 'port missing in NB', port, 'stale SB Port_Binding' FROM ovn_views.port_meta WHERE seen_in = 'sb-only' AND EXISTS (SELECT 1 FROM ovn_nb.NB_Global)
+UNION ALL SELECT 'error', 'port missing in NB', port, 'stale SB Port_Binding' FROM ovn_views.port_meta WHERE seen_in = 'sb-only' AND NOT (type = 'chassisredirect' AND (EXISTS (SELECT 1 FROM ovn_nb.Logical_Switch_Port lsp WHERE 'cr-' || lsp.name = port) OR EXISTS (SELECT 1 FROM ovn_nb.Logical_Router_Port lrp WHERE 'cr-' || lrp.name = port))) AND EXISTS (SELECT 1 FROM ovn_nb.NB_Global)
 UNION ALL SELECT DISTINCT 'error', 'dangling reference in ACL', scope || ' ' || entity, array_to_string(missing_refs, ', ') || ' does not exist (ACL ' || nb_hint || ')' FROM ovn_views.acls WHERE len(missing_refs) > 0
 UNION ALL SELECT DISTINCT 'error', 'dangling reference in PBR', 'router ' || router, array_to_string(missing_refs, ', ') || ' does not exist (policy ' || nb_hint || ')' FROM ovn_views.router_pbr WHERE len(missing_refs) > 0
 UNION ALL SELECT 'error', 'address set differs NB/SB', address_set, 'northd has not synced it' FROM ovn_views.address_sets WHERE nb_sb_match = false
