@@ -262,14 +262,20 @@ class Shell:
         if any(isinstance(db, Snapshot) for db in self.engine.db.values()) and self._is_ic():
             ic_tag = ", OVN-IC"
         print("connected: " + "  ".join(f"{k}={v}" for k, v in self.engine.endpoints.items()) + f"  (mode {self.engine.mode}{ic_tag})")
-        print("tab completes commands and options; type help for the list, exit to quit")
+        print("tab completes commands and options; Ctrl+R searches history; type help for the list, exit to quit")
         if readline:
             readline.set_completer(self.complete)
             readline.set_completer_delims(" ")
-            if "libedit" in (readline.__doc__ or ""):  # macOS Python: libedit ignores "tab: complete"
+            readline.set_history_length(2000)
+            if "libedit" in (readline.__doc__ or ""):  # macOS Python: libedit needs explicit bindings
+                readline.parse_and_bind("bind -e")
                 readline.parse_and_bind("bind ^I rl_complete")
+                readline.parse_and_bind("bind ^R em-inc-search-prev")
+                readline.parse_and_bind("bind ^S em-inc-search-next")
             else:
                 readline.parse_and_bind("tab: complete")
+                readline.parse_and_bind(r'"\C-r": reverse-search-history')
+                readline.parse_and_bind(r'"\C-s": forward-search-history')
             try:
                 readline.read_history_file(HISTORY)
             except OSError:
