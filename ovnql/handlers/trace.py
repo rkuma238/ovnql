@@ -432,6 +432,116 @@ def _tcpdump_plan(hops, src_port, dst_port, proto, dport, sport):
     return stages
 
 
+def _m_esc(text):
+    """Sanitize text for quoted Mermaid node/edge labels."""
+    return str(text).replace('"', "'").replace("\n", " ")
+
+
+def _trace_mermaid(reports):
+    """Render a Mermaid flowchart mental model for every traced path (hosts, VNI, interfaces, routes, ACLs)."""
+    out = ["", "--- Mental Model (Mermaid Diagram — paste into mermaid.live, GitHub, or Obsidian) ---"]
+    for ri, rep in enumerate(reports, 1):
+        fam, d = rep["ip_family"], rep["direction"]
+        end = rep["hops"][-1]
+        ok = end["action"] in ("arrived", "left OVN")
+        status = end["action"].upper() if ok else f"DROP ({end['action']})"
+        pp = f"{rep['proto']}/{rep['dport']}" if rep["dport"] is not None else rep["proto"]
+        out.append(f"  # Path {ri}: [{fam}] ({d}) {rep['from_port']} ({rep['from_ip']}) -> {rep['to_port']} ({rep['to_ip']}) [{pp}] => {status}")
+        out.append("```mermaid")
+        out.append("flowchart LR")
+
+        # Group non-tunnel hops by host into subgraphs
+        host_nodes = {}
+        node_ids = {}
+        styles = []
+        seq = []
+        for idx, h in enumerate(rep["hops"]):
+            if h.get("tunnel"):
+                seq.append(("tunnel", h["tunnel"], h["step"]))
+                continue
+            nid = f"p{ri}_s{h['step']}"
+            node_ids[h["step"]] = nid
+            host = h.get("chassis") or "unknown-host"
+            lines = [f"{h['step']}. {h['device_type'].upper()}: {h['device']}"]
+            if h.get("subnet"):
+                lines.append(f"Subnet: {h['subnet']}")
+            if h.get("ovs_metadata"):
+                vni_dec = int(h["ovs_metadata"], 16)
+                reg = []
+                if h.get("in_key"):
+                    reg.append(f"reg14={h['in_key']}")
+                if h.get("out_key"):
+                    reg.append(f"reg15={h['out_key']}")
+                lines.append(f"VNI {vni_dec} / metadata={h['ovs_metadata']}" + (f" ({', '.join(reg)})" if reg else ""))
+            if h.get("in_port") or h.get("out_port"):
+                ip_p = " -> ".join(p for p in (h.get("in_port"), h.get("out_port")) if p)
+                lines.append(f"if: {ip_p}")
+            if h.get("route_info") and h["route_info"].get("selected"):
+                w0 = h["route_info"]["selected"][0]
+                nh = f"via {w0['next_hop_ip']}" if w0.get("next_hop_ip") else "connected"
+                lines.append(f"Route: {w0['prefix']} ({nh})")
+            if h.get("pbr_info") and h["pbr_info"].get("matched"):
+                pb = h["pbr_info"]
+                lines.append(f"PBR: prio {pb['priority']} {pb['action']}")
+            if h.get("rc_endpoints"):
+                rcs = ", ".join(f"{r['chassis']}[{r['state'].upper()}]" for r in h["rc_endpoints"])
+                lines.append(f"RC: {rcs}")
+            if h.get("lb_info"):
+                lb = h["lb_info"]
+                lines.append(f"LB: {lb['vip']} -> {lb['chosen']}")
+            if h.get("detail") and (h["device_type"] in ("switch", "nat", "endpoint", "external") or h["action"] in ("drop", "reject")):
+                det = h["detail"]
+                if len(det) > 72:
+                    det = det[:69] + "..."
+                lines.append(det)
+            if h.get("label"):
+                lines.append(f"ACL label={h['label']}")
+
+            label = _m_esc("<br/>".join(lines))
+            host_nodes.setdefault(host, []).append(f'    {nid}["{label}"]')
+            if h["action"] in ("drop", "reject"):
+                styles.append(f"  style {nid} fill:#5c1a1a,stroke:#ff6b6b,color:#fff")
+            elif h["action"] in ("arrived", "left OVN"):
+                styles.append(f"  style {nid} fill:#144a2a,stroke:#4ade80,color:#fff")
+            seq.append(("node", nid, h["action"], h["step"]))
+
+        host_ips = {h: ip for h, ip in rep["hosts"]}
+        for hi, (host, nlines) in enumerate(host_nodes.items(), 1):
+            tip = host_ips.get(host)
+            htitle = _m_esc(f"Host: {host} ({tip})" if tip else f"Host: {host}")
+            out.append(f'  subgraph p{ri}_h{hi} ["{htitle}"]')
+            out.extend(nlines)
+            out.append("  end")
+
+        # Connect sequential nodes (with thick arrows for tunnels)
+        prev_nid = None
+        pending_tunnel = None
+        for item in seq:
+            if item[0] == "tunnel":
+                pending_tunnel = item[1]
+                continue
+            _, nid, act, st = item
+            if prev_nid is not None:
+                if pending_tunnel:
+                    t = pending_tunnel
+                    vni_hex = f"0x{t['vni']:x}" if t.get("vni") is not None else "-"
+                    elbl = _m_esc(f"{t['type'].upper()} VNI {t['vni']} ({vni_hex}) {t['local_ip']}->{t['remote_ip']}")
+                    out.append(f'  {prev_nid} ==>|"{elbl}"| {nid}')
+                    pending_tunnel = None
+                else:
+                    elbl = _m_esc(f"{st}. {act}")
+                    out.append(f'  {prev_nid} -->|"{elbl}"| {nid}')
+            prev_nid = nid
+
+        out.extend(styles)
+        out.append("```")
+
+    out.append("")
+    out.append("Mental-model prompt (copy-paste into any AI/Mermaid viewer with the output above):")
+    out.append('  "Render the Mermaid diagram above and summarize the end-to-end packet path: hosts, VNI/OVS metadata, all in/out interfaces (IP/MAC/keys), route/ECMP/PBR/RC/LB/NAT decisions, and ACL verdicts/cookies."')
+    return out
+
+
 def _format_trace(reports, missing_notes):
     def show(rows, full=False):
         # rows is a single-row JSON carrier or structured list; we render from `reports` enriched with cookies from rows
@@ -569,6 +679,7 @@ def _format_trace(reports, missing_notes):
 
         for note in missing_notes:
             out.append(note)
+        out += _trace_mermaid(reports)
         return "\n".join(out).rstrip()
     return show
 

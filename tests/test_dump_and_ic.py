@@ -444,6 +444,9 @@ class TestDumpAndIC(unittest.TestCase):
         self.assertIn("in  if: lr1-web", out)
         self.assertIn("out if: lr1-db", out)
         self.assertIn("tcpdump capture plan", out)
+        self.assertIn("```mermaid", out)
+        self.assertIn("VNI 4 / metadata=0x4", out)
+        self.assertIn("Mental-model prompt", out)
 
         # Out-to-in trace & verify (external IP -> OVN port, both directions + all RC paths by default)
         rc, out = _run_cli("--demo", "--no-regs", "trace", "8.8.8.8", "db1", "--proto", "tcp", "--dport", "5432")

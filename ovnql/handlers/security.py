@@ -225,6 +225,95 @@ def _side_block(title, verdict, host, switch, metadata, reg_label, reg_val, labe
     return out
 
 
+def _verify_mermaid(rows, groups, single_query):
+    """Render a Mermaid flowchart mental model for ACL verification (hosts, VNI/metadata, interfaces, ACL verdicts)."""
+    esc = lambda s: str(s).replace('"', "'").replace("\n", " ")
+    out = ["", "--- Mental Model (Mermaid Diagram — paste into mermaid.live, GitHub, or Obsidian) ---"]
+    out.append("```mermaid")
+    out.append("flowchart LR")
+    styles = []
+    for gi, (d, fam) in enumerate(groups, 1):
+        group = [r for r in rows if r["direction"] == d and r["ip_family"] == fam]
+        if not group:
+            continue
+        r0 = group[0]
+        src_nid, dst_nid = f"g{gi}_src", f"g{gi}_dst"
+        src_sw_nid, dst_sw_nid = f"g{gi}_ssw", f"g{gi}_dsw"
+
+        if single_query and len(group) == 1:
+            pp = f"{r0['proto']}/{r0['port_number']}" if r0["port_number"] != "-" else r0["proto"]
+            edge_lbl = f"{fam} {d}: {pp} => {r0['verdict']}"
+            ok = r0["allowed"]
+        else:
+            ok_cnt = sum(1 for r in group if r["allowed"])
+            dn_cnt = len(group) - ok_cnt
+            edge_lbl = f"{fam} {d}: {ok_cnt} allowed, {dn_cnt} denied"
+            ok = ok_cnt > 0 and dn_cnt == 0
+
+        # Source side
+        shost = r0.get("src_host") or "external"
+        src_title = esc(f"Source Host: {shost}")
+        src_lbl = esc(f"{r0['from_port']}<br/>IP: {r0['from_ip']}")
+        out.append(f'  subgraph g{gi}_sh ["{src_title}"]')
+        out.append(f'    {src_nid}["{src_lbl}"]')
+        if r0.get("src_switch"):
+            smeta = r0.get("src_metadata")
+            svni = f"VNI {int(smeta, 16)} / metadata={smeta}" if smeta else "metadata=-"
+            sreg = f"reg14={r0.get('src_reg14') or '-'}"
+            sver = r0.get("src_out_verdict") or "-"
+            slbl = f"<br/>label={r0['src_out_label']}" if r0.get("src_out_label") else ""
+            sck = f"<br/>cookies={', '.join(r0['src_out_cookies'])}" if r0.get("src_out_cookies") else ""
+            srule = r0.get("src_out_reason") or ""
+            if len(srule) > 64:
+                srule = srule[:61] + "..."
+            ssw_lbl = esc(f"SWITCH: {r0['src_switch']}<br/>{svni}, {sreg}<br/>OUT ACL: {sver} ({srule}){slbl}{sck}")
+            out.append(f'    {src_sw_nid}["{ssw_lbl}"]')
+            out.append(f'    {src_nid} --> {src_sw_nid}')
+            left_end = src_sw_nid
+        else:
+            left_end = src_nid
+        out.append("  end")
+
+        # Destination side
+        dhost = r0.get("dst_host") or "external"
+        dst_title = esc(f"Dest Host: {dhost}")
+        dst_lbl = esc(f"{r0['to_port']}<br/>IP: {r0['to_ip']}")
+        out.append(f'  subgraph g{gi}_dh ["{dst_title}"]')
+        if r0.get("dst_switch"):
+            dmeta = r0.get("dst_metadata")
+            dvni = f"VNI {int(dmeta, 16)} / metadata={dmeta}" if dmeta else "metadata=-"
+            dreg = f"reg15={r0.get('dst_reg15') or '-'}"
+            dver = r0.get("dst_in_verdict") or "-"
+            dlbl = f"<br/>label={r0['dst_in_label']}" if r0.get("dst_in_label") else ""
+            dck = f"<br/>cookies={', '.join(r0['dst_in_cookies'])}" if r0.get("dst_in_cookies") else ""
+            drule = r0.get("dst_in_reason") or ""
+            if len(drule) > 64:
+                drule = drule[:61] + "..."
+            dsw_lbl = esc(f"SWITCH: {r0['dst_switch']}<br/>{dvni}, {dreg}<br/>IN ACL: {dver} ({drule}){dlbl}{dck}")
+            out.append(f'    {dst_sw_nid}["{dsw_lbl}"]')
+            out.append(f'    {dst_nid}["{dst_lbl}"]')
+            out.append(f'    {dst_sw_nid} --> {dst_nid}')
+            right_start = dst_sw_nid
+        else:
+            out.append(f'    {dst_nid}["{dst_lbl}"]')
+            right_start = dst_nid
+        out.append("  end")
+
+        arrow = "==>" if shost != dhost else "-->"
+        out.append(f'  {left_end} {arrow}|"{esc(edge_lbl)}"| {right_start}')
+        if ok:
+            styles.append(f"  style {dst_nid} fill:#144a2a,stroke:#4ade80,color:#fff")
+        elif single_query and len(group) == 1:
+            styles.append(f"  style {right_start} fill:#5c1a1a,stroke:#ff6b6b,color:#fff")
+
+    out.extend(styles)
+    out.append("```")
+    out.append("")
+    out.append("Mental-model prompt (copy-paste into any AI/Mermaid viewer with the output above):")
+    out.append('  "Render the Mermaid diagram above and explain the source outbound (from-lport) and destination inbound (to-lport) ACL verdicts with hosts, VNI/OVS metadata, reg14/reg15, labels, and OVS flow cookies."')
+    return out
+
+
 def _verify_text(single_query, missing_notes):
     def show(rows, full=False):
         out = []
@@ -280,6 +369,7 @@ def _verify_text(single_query, missing_notes):
                 out += report.section("DENIED", denied, cols, full, "DENIED: none")
         for note in missing_notes:
             out.append(note)
+        out += _verify_mermaid(rows, groups, single_query)
         return "\n".join(out).rstrip()
     return show
 
