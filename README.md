@@ -21,6 +21,15 @@ python3 -m ovnql --demo trace web1 db1 --proto tcp --dport 5432
 python3 -m ovnql --nb nb.dump --sb sb.dump
 ```
 
+Or export **only the bare `ovnql/` package** (no `.git`, `tests/`, or `extras/`) to copy onto an air-gapped PC/node:
+
+```bash
+git archive --format=tar.gz -o ovnql-pc.tar.gz HEAD ovnql
+# On the target PC:
+tar xzf ovnql-pc.tar.gz
+python3 -m ovnql --nb tcp:<HOST>:6641 --sb tcp:<HOST>:6642
+```
+
 *(Set `OVNQL_NO_DUCKDB=1` to force pure-Python mode even when `duckdb` is installed.)*
 
 ### With the installer script
