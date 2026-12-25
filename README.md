@@ -23,25 +23,28 @@ python3 -m ovnql --nb nb.dump --sb sb.dump
 
 *(Set `OVNQL_NO_DUCKDB=1` to force pure-Python mode even when `duckdb` is installed.)*
 
-### With the installer script (full SQL + all 40+ views)
+### With the installer script
 
 ```bash
 git clone https://github.com/rkuma238/ovnql.git
 cd ovnql
-./install.sh
+./install.sh                # pure-Python install (zero external deps, works offline)
+# or: ./install.sh --sql    # also install duckdb + numpy for `sql` and all 40+ views
 source .venv/bin/activate
 ovnql --demo show sw        # sanity check, needs no OVN
 ```
 
-`install.sh` finds a suitable Python, creates a virtual environment in `.venv`, installs ovnql, and checks that `ovnql --demo` runs.
+`install.sh` finds Python 3.10+, creates `.venv`, installs `ovnql`, and checks that `ovnql --demo` runs.
 
 | Option | Effect |
 |---|---|
+| *(default)* | pure-Python install (zero external dependencies) |
+| `--sql` | also install `duckdb` and `numpy` for `sql` and all 40+ views |
 | `--venv DIR` | use another virtual environment directory |
 | `--no-venv` | install into the current Python environment |
 | `--editable`, `-e` | editable install, for development |
-| `--dev` | also install `pytest`, `pandas` and `mcp` |
-| `--auto-ontology` | also install `pandas` for the NVIDIA Auto Ontology connector |
+| `--dev` | also install `duckdb`, `numpy`, `pytest`, `pandas` and `mcp` |
+| `--auto-ontology` | also install `duckdb` and `pandas` for the NVIDIA Auto Ontology connector |
 | `--uninstall` | remove ovnql from the chosen environment |
 | `--dry-run` | print what would run, change nothing |
 
@@ -51,8 +54,11 @@ Set `PYTHON=/path/to/python3.12` to choose the interpreter.
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-pip install .            # or: pip install -e ".[dev]"
+pip install .               # pure-Python (zero external deps)
+# or with full SQL + 40+ views:
+pip install ".[sql]"        # installs duckdb & numpy
+# or for development:
+pip install -e ".[dev]"
 ```
 
 ## Connecting

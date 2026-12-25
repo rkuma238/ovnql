@@ -1,9 +1,14 @@
-# Zero dependencies required for pure-Python mode (`python3 -m ovnql` — trace, verify, show vpc/subnet/sw/routers/ports/port/rc/routes/chassis/tunnels/az/gateways).
-# Install the optional SQL engine below for arbitrary `sql` queries and all 40+ views:
-duckdb>=1.3
-numpy
-
+# ovnql requires Python 3.10+ and ZERO third-party packages in pure-Python mode.
+# Run directly without installing anything:
+#   python3 -m ovnql --demo trace web1 db1 --proto tcp --dport 5432
+#   python3 -m ovnql --nb nb.dump --sb sb.dump
+#
+# Optional: uncomment below (or run `pip install ".[sql]"`) for arbitrary SQL
+# queries (`ovnql sql "..."`) and all 40+ DuckDB views:
+# duckdb>=1.3
+# numpy
+#
 # Optional extras:
-# pandas        # for auto-ontology integration
-# mcp           # for MCP server mode
-# pytest        # for running the full test suite
+# pandas        # for NVIDIA Auto Ontology integration (`pip install ".[auto-ontology]"`)
+# mcp           # for MCP server mode (`pip install ".[dev]"`)
+# pytest        # for running the full test suite (`pip install ".[dev]"`)

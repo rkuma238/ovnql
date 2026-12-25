@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # ovnql installer: creates a virtual environment and installs ovnql into it.
 #
-#   ./install.sh                 install into ./.venv
-#   ./install.sh --dev           also install test dependencies (pytest, pandas, mcp)
+#   ./install.sh                 install pure-Python ovnql into ./.venv (zero third-party deps)
+#   ./install.sh --sql           also install duckdb & numpy for `sql` and all 40+ views
+#   ./install.sh --dev           also install duckdb, numpy, pytest, pandas, mcp
 #   ./install.sh --venv DIR      use another virtual environment directory
 #   ./install.sh --no-venv       install into the current Python environment
 #   ./install.sh --editable      editable install (for development)
-#   ./install.sh --auto-ontology also install the NVIDIA Auto Ontology extras (pandas)
+#   ./install.sh --auto-ontology also install the NVIDIA Auto Ontology extras (duckdb, pandas)
 #   ./install.sh --uninstall     remove ovnql from the chosen environment
 #   ./install.sh --dry-run       print what would be done
 #
-# Requires Python 3.10+ and network access to a Python package index (for duckdb, numpy).
+# Pure-Python mode requires Python 3.10+ only (no pip/network needed: `python3 -m ovnql`).
+# Adding --sql, --dev, or --auto-ontology requires pip access to a package index.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -31,6 +33,7 @@ usage() { sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --sql)            EXTRAS+=("sql") ;;
     --dev)            EXTRAS+=("dev") ;;
     --auto-ontology)  EXTRAS+=("auto-ontology") ;;
     --editable|-e)    EDITABLE=1 ;;
@@ -87,16 +90,25 @@ if [ ${#EXTRAS[@]} -gt 0 ]; then
   TARGET="$HERE[$(IFS=,; echo "${EXTRAS[*]}")]"
 fi
 
-if [ "$USE_VENV" = 1 ]; then  # never touch pip in a shared interpreter
+if [ "$USE_VENV" = 1 ] && [ ${#EXTRAS[@]} -gt 0 ]; then  # only upgrade pip when fetching external packages
   say "Upgrading pip"
   run "$PY" -m pip install --quiet --upgrade pip
 fi
 
 say "Installing ovnql${EXTRAS[*]:+ with extras: ${EXTRAS[*]}}"
-if [ "$EDITABLE" = 1 ]; then
-  run "$PY" -m pip install -e "$TARGET"
+if [ ${#EXTRAS[@]} -eq 0 ]; then
+  # Zero-dependency pure-Python install (works offline too)
+  if [ "$EDITABLE" = 1 ]; then
+    run "$PY" -m pip install --no-deps --no-build-isolation -e "$TARGET" || run "$PY" -m pip install --no-deps -e "$TARGET"
+  else
+    run "$PY" -m pip install --no-deps --no-build-isolation "$TARGET" || run "$PY" -m pip install --no-deps "$TARGET"
+  fi
 else
-  run "$PY" -m pip install "$TARGET"
+  if [ "$EDITABLE" = 1 ]; then
+    run "$PY" -m pip install -e "$TARGET"
+  else
+    run "$PY" -m pip install "$TARGET"
+  fi
 fi
 
 # ---- verify -----------------------------------------------------------------
