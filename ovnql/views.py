@@ -419,7 +419,10 @@ mon AS (SELECT logical_input_port, logical_port, max(status) AS status, max(chas
 SELECT f.name AS network_function, f.id, i.name AS inport, o.name AS outport, s.switch, pi.chassis_name AS inport_chassis, po.chassis_name AS outport_chassis, pi.tunnel_key AS inport_key, po.tunnel_key AS outport_key, '0x' || lower(to_hex(pi.dp_tunnel_key)) AS ovs_metadata, coalesce(pi.up, i.up, false) AS inport_up,
        CASE WHEN o._uuid IS NOT NULL THEN coalesce(po.up, o.up, false) END AS outport_up, CASE WHEN f.health_check IS NULL THEN 'no check' ELSE coalesce(m.status, 'unknown') END AS health,
        h.options AS health_check, g.groups, a.groups AS active_in,
-       coalesce(i.options['is-nf'], i.options['network-function']) = 'true' AND (o._uuid IS NULL OR (coalesce(o.options['is-nf'], o.options['network-function']) = 'true' AND coalesce(i.options['nf-linked-port'], i.options['network-function-linked-port']) = o.name AND coalesce(o.options['nf-linked-port'], o.options['network-function-linked-port']) = i.name)) AS ports_configured, f._uuid AS uuid, f.external_ids
+       coalesce(i.options['is-nf'], i.options['network-function']) = 'true' AND (o._uuid IS NULL OR (coalesce(o.options['is-nf'], o.options['network-function']) = 'true' AND coalesce(i.options['nf-linked-port'], i.options['network-function-linked-port']) = o.name AND coalesce(o.options['nf-linked-port'], o.options['network-function-linked-port']) = i.name)) AS ports_configured,
+       coalesce(i.options['lsp_learn_fdb'], '') = 'false' AND (o._uuid IS NULL OR coalesce(o.options['lsp_learn_fdb'], '') = 'false') AS fdb_disabled,
+       coalesce(i.options['receive_multicast'], '') = 'false' AND (o._uuid IS NULL OR coalesce(o.options['receive_multicast'], '') = 'false') AS mcast_disabled,
+       f._uuid AS uuid, f.external_ids
 FROM ovn_nb.Network_Function f LEFT JOIN ovn_nb.Logical_Switch_Port i ON i._uuid = f.inport LEFT JOIN ovn_nb.Logical_Switch_Port o ON o._uuid = f.outport
 LEFT JOIN ovn_x.sw_ports s ON s.port_uuid = i._uuid LEFT JOIN ovn_x.pb pi ON pi.logical_port = i.name LEFT JOIN ovn_x.pb po ON po.logical_port = o.name
 LEFT JOIN ovn_nb.Network_Function_Health_Check h ON h._uuid = f.health_check LEFT JOIN mon m ON m.logical_port = o.name AND coalesce(m.logical_input_port, i.name) IN (i.name, '')
@@ -457,7 +460,9 @@ UNION ALL SELECT 'warning', 'DNS name has capital letters', name, 'OVN looks nam
 UNION ALL SELECT 'error', 'DNS record differs NB/SB', name, sb_state FROM ovn_views.dns_records WHERE sb_state IN ('MISSING in SB', 'MISSING in NB', 'DIFFERENT')
 UNION ALL SELECT 'error', 'SFC group has no active function', sfc_group, state || ', used by ' || acl_count || ' ACLs' FROM ovn_views.sfc_groups WHERE active_function IS NULL AND EXISTS (SELECT 1 FROM ovn_sb.SB_Global)
 UNION ALL SELECT 'warning', 'network function offline', network_function, 'health check reports ' || health FROM ovn_views.sfc_functions WHERE health NOT IN ('online', 'no check', 'unknown')
-UNION ALL SELECT 'warning', 'network function ports not linked', network_function, 'set is-nf and nf-linked-port on both ports' FROM ovn_views.sfc_functions WHERE NOT coalesce(ports_configured, false)
+UNION ALL SELECT 'warning', 'network function ports not linked', network_function, 'set is-nf/network-function and nf-linked-port/network-function-linked-port on both ports' FROM ovn_views.sfc_functions WHERE NOT coalesce(ports_configured, false)
+UNION ALL SELECT 'warning', 'NF port FDB learning enabled', network_function, 'set lsp_learn_fdb=false on NF ports to prevent MAC flapping/blackholing' FROM ovn_views.sfc_functions WHERE NOT coalesce(fdb_disabled, false)
+UNION ALL SELECT 'warning', 'NF port multicast flood enabled', network_function, 'set receive_multicast=false on NF ports to prevent broadcast/multicast loops' FROM ovn_views.sfc_functions WHERE NOT coalesce(mcast_disabled, false)
 UNION ALL SELECT 'warning', 'BFD session down', dst_ip, 'on ' || logical_port FROM ovn_views.bfd_sessions WHERE coalesce(sb_status, nb_status) NOT IN ('up', 'admin_down')
 UNION ALL SELECT 'warning', 'chassis behind', chassis, config_lag || ' config generations behind' FROM ovn_views.chassis WHERE config_lag > 0""")
 
